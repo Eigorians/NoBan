@@ -1,0 +1,7 @@
+name: NoBan
+version: '${version}'
+
+main: com.eastcompany.eastsub.noban.NoBan
+api-version: '26.3'
+load: POSTWORLD
+description: バックエンドで /ban 系コマンドを無効化します（代わりに /vjail か /vban を使用）

@@ -1,0 +1,39 @@
+# NoBan 設定
+# 変更後は /noban reload で再読み込みできます。
+
+# 止めるコマンド（先頭の / は不要、大文字小文字は区別しない）
+# "minecraft:ban" や "bukkit:ban" のような名前空間付きの書き方も自動で止めます。
+# "/execute ... run ban ..." のような execute 経由の実行も止めます。
+blocked-commands:
+  - ban
+  - ban-ip
+  - banlist
+  - pardon
+  - pardon-ip
+
+# 止めたときに表示するメッセージ（MiniMessage 形式）
+message: "<red>このサーバーでは BAN コマンドは使えません。代わりに <yellow>/vjail</yellow>（隔離）か <yellow>/vban</yellow>（BAN）を使ってください。</red>"
+
+# コンソール（RCON を含む）からの実行も止めるか
+block-console: false
+
+# コマンドブロック / コマンドブロック付きトロッコからの実行も止めるか
+# （OP なら誰でもコマンドブロックを置けるため、初期値は止める）
+block-command-blocks: true
+
+# Velocity 側でこれらの権限のどれかを持っている人は止めない（タブ補完にも表示する）
+# 判定は Velocity 側の LuckPerms で行う（Vjail の Velocity 版が必要）。
+# バックエンドの OP は関係ない。空にすると誰も通さない。
+bypass-proxy-permissions:
+  - vjail.command.jail   # /vjail を使える人
+  - vban.ban             # /vban を使える人
+
+# 上の権限持ちが止める対象のコマンドを使ったときに出す注意（MiniMessage 形式、コマンド自体は実行される）
+# 空文字 "" にすると注意を出さない
+bypass-warning: "<yellow>この /ban はこのサーバーだけのBANです。ネットワーク全体なら <gold>/vban</gold>、頭を冷やさせるなら <gold>/vjail</gold> を使ってください。</yellow>"
+
+# 上の判定を Velocity に問い合わせ直す間隔（秒、変更は再起動後に反映）
+bypass-refresh-seconds: 30
+
+# タブ補完・コマンド候補から止めたコマンドを隠すか
+hide-from-tab-complete: true
