@@ -46,8 +46,27 @@ class NoBan : JavaPlugin() {
     var bypassWarning: Component? = null
         private set
 
+    /** bypassWarning を出すコマンド */
+    @Volatile
+    var warnCommands: Set<String> = emptySet()
+        private set
+
+    /** /kill を自分とプレイヤー以外の種類指定だけに制限するか */
+    @Volatile
+    var killOnlySelf = true
+        private set
+
+    @Volatile
+    var killMessage: Component = Component.empty()
+        private set
+
     lateinit var bypass: ProxyBypass
         private set
+
+    enum class Kind { BLOCKED, KILL_OTHER }
+
+    /** 止める対象に当たったとき、その種類と当たったコマンド名 */
+    data class Hit(val kind: Kind, val label: String)
 
     override fun onDisable() {
         server.messenger.unregisterIncomingPluginChannel(this)
@@ -96,6 +115,15 @@ class NoBan : JavaPlugin() {
             .map { it.trim().lowercase() }
             .filter { it.isNotEmpty() }
             .toSet()
+        // 古い config.yml に項目がない場合は ban 系だけ注意を出す
+        warnCommands = (if (config.isSet("warn-commands")) config.getStringList("warn-commands") else listOf("ban", "ban-ip"))
+            .map { normalize(it) }
+            .filter { it.isNotEmpty() }
+            .toSet()
+        killOnlySelf = config.getBoolean("kill-only-self", true)
+        killMessage = MiniMessage.miniMessage().deserialize(
+            config.getString("kill-message") ?: "<red>他のプレイヤーを /kill することはできません。</red>"
+        )
     }
 
     /** "/Minecraft:Ban" -> "ban" */
@@ -103,17 +131,48 @@ class NoBan : JavaPlugin() {
         label.trim().removePrefix("/").substringAfter(':').lowercase()
 
     /**
-     * コマンド文字列（先頭 / の有無は問わない）が止める対象かどうか。
+     * コマンド文字列（先頭 / の有無は問わない）が止める対象かどうか。止めないなら null。
      * "execute ... run ban ..." のような execute 経由もチェックする。
+     * selfName は実行したプレイヤーの名前（コンソールやコマンドブロックなら null）。
      */
-    fun isBlocked(commandLine: String): Boolean {
-        val tokens = commandLine.trim().removePrefix("/").split(Regex("\\s+")).filter { it.isNotEmpty() }
-        if (tokens.isEmpty()) return false
+    fun check(commandLine: String, selfName: String?): Hit? {
+        val line = commandLine.trim().removePrefix("/")
+        val tokens = line.split(Regex("\\s+")).filter { it.isNotEmpty() }
+        if (tokens.isEmpty()) return null
         val root = normalize(tokens[0])
-        if (root in blocked) return true
+        if (root in blocked) return Hit(Kind.BLOCKED, root)
         if (root == "execute") {
             for (i in 0 until tokens.size - 1) {
-                if (tokens[i].lowercase() == "run" && normalize(tokens[i + 1]) in blocked) return true
+                if (tokens[i].lowercase() != "run") continue
+                val sub = normalize(tokens[i + 1])
+                if (sub in blocked) return Hit(Kind.BLOCKED, sub)
+                // "execute as 他人 run kill @s" で他人を倒せるため、execute 経由の kill はすべて止める
+                if (killOnlySelf && sub == "kill") return Hit(Kind.KILL_OTHER, sub)
+            }
+        }
+        if (killOnlySelf && root == "kill") {
+            val target = line.substringAfter(tokens[0]).trim()
+            if (!isSafeKillTarget(target, selfName)) return Hit(Kind.KILL_OTHER, root)
+        }
+        return null
+    }
+
+    /** /kill の対象が自分、またはプレイヤーを含まない種類指定なら true */
+    private fun isSafeKillTarget(target: String, selfName: String?): Boolean {
+        if (target.isEmpty()) return true // "/kill" だけなら自分
+        val t = target.lowercase()
+        if (t == "@s" || t.startsWith("@s[")) return true
+        if (selfName != null && t == selfName.lowercase()) return true
+        if ((t.startsWith("@e[") || t.startsWith("@n[")) && t.endsWith("]")) {
+            val inner = t.substring(3, t.length - 1)
+            // NBT や文字列の中に "type=" を書いてごまかせないよう、複雑な指定は通さない
+            if (inner.any { it == '{' || it == '"' || it == '\'' }) return false
+            return inner.split(',').any { part ->
+                val key = part.substringBefore('=', "").trim()
+                val value = part.substringAfter('=', "").trim()
+                key == "type" && value.isNotEmpty() &&
+                    !value.startsWith("!") && !value.startsWith("#") &&
+                    value != "player" && value != "minecraft:player"
             }
         }
         return false

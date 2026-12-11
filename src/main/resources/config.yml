@@ -10,9 +10,12 @@ blocked-commands:
   - banlist
   - pardon
   - pardon-ip
+  - op
+  - deop
+  - kick
 
 # 止めたときに表示するメッセージ（MiniMessage 形式）
-message: "<red>このサーバーでは BAN コマンドは使えません。代わりに <yellow>/vjail</yellow>（隔離）か <yellow>/vban</yellow>（BAN）を使ってください。</red>"
+message: "<red>このコマンドは使えません。荒らし対応には <yellow>/vjail</yellow>（隔離）か <yellow>/vban</yellow>（BAN）を使ってください。</red>"
 
 # コンソール（RCON を含む）からの実行も止めるか
 block-console: false
@@ -28,9 +31,23 @@ bypass-proxy-permissions:
   - vjail.command.jail   # /vjail を使える人
   - vban.ban             # /vban を使える人
 
-# 上の権限持ちが止める対象のコマンドを使ったときに出す注意（MiniMessage 形式、コマンド自体は実行される）
+# 上の権限持ちが warn-commands のコマンドを使ったときに出す注意（MiniMessage 形式、コマンド自体は実行される）
 # 空文字 "" にすると注意を出さない
 bypass-warning: "<yellow>この /ban はこのサーバーだけのBANです。ネットワーク全体なら <gold>/vban</gold>、頭を冷やさせるなら <gold>/vjail</gold> を使ってください。</yellow>"
+
+# bypass-warning を出すコマンド
+warn-commands:
+  - ban
+  - ban-ip
+
+# /kill を自分（/kill, /kill @s, /kill 自分の名前）と、プレイヤー以外を種類指定した
+# 対象（例: /kill @e[type=zombie]）だけに制限するか。
+# 他人の名前・@a・@p・@r・種類指定のない @e などは止める。execute 経由の kill も止める。
+# bypass-proxy-permissions の権限持ちは対象外。
+kill-only-self: true
+
+# 他人を /kill しようとして止めたときのメッセージ
+kill-message: "<red>他のプレイヤーを /kill することはできません。</red>"
 
 # 上の判定を Velocity に問い合わせ直す間隔（秒、変更は再起動後に反映）
 bypass-refresh-seconds: 30

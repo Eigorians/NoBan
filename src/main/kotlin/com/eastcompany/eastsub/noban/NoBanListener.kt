@@ -19,23 +19,28 @@ class NoBanListener(private val plugin: NoBan) : Listener {
 
     @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
     fun onPlayerCommand(e: PlayerCommandPreprocessEvent) {
-        if (!plugin.isBlocked(e.message)) return
+        val hit = plugin.check(e.message, e.player.name) ?: return
         if (plugin.bypass.isAllowed(e.player)) {
-            // 権限持ちは通すが、/vban か /vjail を使うよう注意する
-            plugin.bypassWarning?.let { e.player.sendMessage(it) }
+            // 権限持ちは通すが、ban 系なら /vban か /vjail を使うよう注意する
+            if (hit.kind == NoBan.Kind.BLOCKED && hit.label in plugin.warnCommands) {
+                plugin.bypassWarning?.let { e.player.sendMessage(it) }
+            }
             return
         }
         e.isCancelled = true
-        e.player.sendMessage(plugin.message)
+        e.player.sendMessage(messageFor(hit))
     }
+
+    private fun messageFor(hit: NoBan.Hit) =
+        if (hit.kind == NoBan.Kind.KILL_OTHER) plugin.killMessage else plugin.message
 
     /** コンソール / RCON / コマンドブロック */
     @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
     fun onServerCommand(e: ServerCommandEvent) {
         if (!shouldCheck(e.sender)) return
-        if (!plugin.isBlocked(e.command)) return
+        val hit = plugin.check(e.command, null) ?: return
         e.isCancelled = true
-        e.sender.sendMessage(plugin.message)
+        e.sender.sendMessage(messageFor(hit))
     }
 
     private fun shouldCheck(sender: CommandSender): Boolean = when (sender) {
