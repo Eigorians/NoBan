@@ -40,11 +40,10 @@ warn-commands:
   - ban
   - ban-ip
 
-# /kill を自分（/kill, /kill @s, /kill 自分の名前）と、プレイヤー以外を種類指定した
-# 対象（例: /kill @e[type=zombie]）だけに制限するか。
-# 他人の名前・@a・@p・@r・種類指定のない @e などは止める。execute 経由の kill も止める。
+# "/kill 他人の名前" を止めるか（execute ... run kill 他人の名前 も止める）
+# @a @e @s などのセレクター、引数なしの /kill、自分の名前は止めない。
 # bypass-proxy-permissions の権限持ちは対象外。
-kill-only-self: true
+block-kill-other-name: true
 
 # 他人を /kill しようとして止めたときのメッセージ
 kill-message: "<red>他のプレイヤーを /kill することはできません。</red>"

@@ -51,9 +51,9 @@ class NoBan : JavaPlugin() {
     var warnCommands: Set<String> = emptySet()
         private set
 
-    /** /kill を自分とプレイヤー以外の種類指定だけに制限するか */
+    /** "/kill 他人の名前" を止めるか */
     @Volatile
-    var killOnlySelf = true
+    var blockKillOtherName = true
         private set
 
     @Volatile
@@ -120,7 +120,7 @@ class NoBan : JavaPlugin() {
             .map { normalize(it) }
             .filter { it.isNotEmpty() }
             .toSet()
-        killOnlySelf = config.getBoolean("kill-only-self", true)
+        blockKillOtherName = config.getBoolean("block-kill-other-name", true)
         killMessage = MiniMessage.miniMessage().deserialize(
             config.getString("kill-message") ?: "<red>他のプレイヤーを /kill することはできません。</red>"
         )
@@ -141,41 +141,31 @@ class NoBan : JavaPlugin() {
         if (tokens.isEmpty()) return null
         val root = normalize(tokens[0])
         if (root in blocked) return Hit(Kind.BLOCKED, root)
+        if (blockKillOtherName && root == "kill" && isOtherName(tokens.getOrNull(1), selfName)) {
+            return Hit(Kind.KILL_OTHER, root)
+        }
         if (root == "execute") {
             for (i in 0 until tokens.size - 1) {
                 if (tokens[i].lowercase() != "run") continue
                 val sub = normalize(tokens[i + 1])
                 if (sub in blocked) return Hit(Kind.BLOCKED, sub)
-                // "execute as 他人 run kill @s" で他人を倒せるため、execute 経由の kill はすべて止める
-                if (killOnlySelf && sub == "kill") return Hit(Kind.KILL_OTHER, sub)
+                // "execute ... run kill 他人の名前" も同じ扱い
+                if (blockKillOtherName && sub == "kill" && isOtherName(tokens.getOrNull(i + 2), selfName)) {
+                    return Hit(Kind.KILL_OTHER, sub)
+                }
             }
-        }
-        if (killOnlySelf && root == "kill") {
-            val target = line.substringAfter(tokens[0]).trim()
-            if (!isSafeKillTarget(target, selfName)) return Hit(Kind.KILL_OTHER, root)
         }
         return null
     }
 
-    /** /kill の対象が自分、またはプレイヤーを含まない種類指定なら true */
-    private fun isSafeKillTarget(target: String, selfName: String?): Boolean {
-        if (target.isEmpty()) return true // "/kill" だけなら自分
-        val t = target.lowercase()
-        if (t == "@s" || t.startsWith("@s[")) return true
-        if (selfName != null && t == selfName.lowercase()) return true
-        if ((t.startsWith("@e[") || t.startsWith("@n[")) && t.endsWith("]")) {
-            val inner = t.substring(3, t.length - 1)
-            // NBT や文字列の中に "type=" を書いてごまかせないよう、複雑な指定は通さない
-            if (inner.any { it == '{' || it == '"' || it == '\'' }) return false
-            return inner.split(',').any { part ->
-                val key = part.substringBefore('=', "").trim()
-                val value = part.substringAfter('=', "").trim()
-                key == "type" && value.isNotEmpty() &&
-                    !value.startsWith("!") && !value.startsWith("#") &&
-                    value != "player" && value != "minecraft:player"
-            }
-        }
-        return false
+    /**
+     * /kill の対象が「他人の名前」なら true。
+     * @a @e @s などのセレクターや、引数なし・自分の名前は対象外。
+     */
+    private fun isOtherName(target: String?, selfName: String?): Boolean {
+        if (target.isNullOrEmpty()) return false
+        if (target.startsWith("@")) return false
+        return selfName == null || !target.equals(selfName, ignoreCase = true)
     }
 
     private inner class ReloadCommand : BasicCommand {
